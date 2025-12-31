@@ -1,0 +1,266 @@
+const $ = (sel, ctx=document) => ctx.querySelector(sel);
+const $$ = (sel, ctx=document) => Array.from(ctx.querySelectorAll(sel));
+const storageKey = 'labcare.exams.v1';
+
+const TESTS = {
+  GLU: { name:'Glucosa', unit:'mg/dL', ref:'70–99' },
+  HGB: { name:'Hemoglobina', unit:'g/dL', ref:'12–17' },
+  WBC: { name:'Leucocitos (WBC)', unit:'10^3/µL', ref:'4–11' },
+  PLT: { name:'Plaquetas', unit:'10^3/µL', ref:'150–450' },
+  CRP: { name:'Proteína C reactiva', unit:'mg/L', ref:'< 5' },
+  ALT: { name:'ALT (TGO)', unit:'U/L', ref:'7–56' },
+  AST: { name:'AST (TGP)', unit:'U/L', ref:'10–40' },
+  HDL: { name:'Colesterol HDL', unit:'mg/dL', ref:'> 40' },
+  LDL: { name:'Colesterol LDL', unit:'mg/dL', ref:'< 130' },
+};
+
+const state = {
+  exams: JSON.parse(localStorage.getItem(storageKey) || '[]'),
+  activeTests: new Set(),
+  editingId: null,
+};
+
+const saveState = () => localStorage.setItem(storageKey, JSON.stringify(state.exams));
+const uid = () => 'E' + Math.random().toString(36).slice(2,9);
+
+// Chips
+const testChips = $('#testChips');
+testChips.addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip'); if(!chip) return;
+  const code = chip.dataset.code;
+  if (state.activeTests.has(code)) { state.activeTests.delete(code); chip.classList.remove('active'); }
+  else { state.activeTests.add(code); chip.classList.add('active'); }
+  renderResultInputs();
+});
+
+function renderResultInputs(){
+  const area = $('#resultsArea');
+  area.innerHTML = '';
+  if (state.activeTests.size === 0) {
+    area.innerHTML = '<p class="subtle">Selecciona pruebas para ingresar resultados.</p>';
+    return;
+  }
+  [...state.activeTests].forEach(code => {
+    const t = TESTS[code];
+    const wrap = document.createElement('div'); wrap.className = 'field';
+    const id = 'res_' + code;
+    wrap.innerHTML = `
+      <label for="${id}">${t.name} <span class="subtle">(${t.unit}) • Ref: ${t.ref}</span></label>
+      <input id="${id}" type="text" inputmode="decimal" placeholder="Valor" />
+    `;
+    area.appendChild(wrap);
+  });
+}
+renderResultInputs();
+
+// Guardar
+$('#saveBtn').addEventListener('click', () => {
+  const patientName = $('#patientName').value.trim();
+  const patientId = $('#patientId').value.trim();
+  const sampleDate = $('#sampleDate').value;
+  const priority = $('#priority').value;
+  const status = $('#status').value;
+  const notes = $('#notes').value.trim();
+
+  if(!patientName || !patientId || !sampleDate || state.activeTests.size===0){
+    alert('Completa todos los campos obligatorios');
+    return;
+  }
+
+  const results = {};
+  state.activeTests.forEach(code => {
+    const v = (document.getElementById('res_' + code)?.value || '').trim();
+    results[code] = v || null;
+  });
+
+  const payload = {
+    id: state.editingId || uid(),
+    patientName, patientId, sampleDate, priority, status, notes,
+    tests: [...state.activeTests],
+    results,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (state.editingId) {
+    const idx = state.exams.findIndex(e => e.id === state.editingId);
+    if (idx >= 0) state.exams[idx] = payload;
+    state.editingId = null;
+  } else {
+    state.exams.unshift(payload);
+  }
+  saveState();
+  clearForm();
+  renderTable();
+});
+
+function clearForm(){
+  $('#patientName').value = '';
+  $('#patientId').value = '';
+  $('#sampleDate').value = '';
+  $('#priority').value = 'Normal';
+  $('#status').value = 'Pendiente';
+  $('#notes').value = '';
+  state.activeTests = new Set();
+  $$('.chip', testChips).forEach(c => c.classList.remove('active'));
+  renderResultInputs();
+}
+$('#clearFormBtn').addEventListener('click', clearForm);
+
+$('#resetAllBtn').addEventListener('click', () => {
+  if (confirm('¿Borrar todos los exámenes guardados?')) {
+    state.exams = [];
+    saveState();
+    renderTable();
+  }
+});
+
+// Tabla
+const tbody = $('#examTable tbody');
+function renderTable(){
+  const term = $('#search').value.trim().toLowerCase();
+  const fStatus = $('#filterStatus').value;
+  const fPriority = $('#filterPriority').value;
+
+  const rows = state.exams.filter(e => {
+    const matchTerm =
+      !term ||
+      e.patientName.toLowerCase().includes(term) ||
+      e.patientId.toLowerCase().includes(term) ||
+      e.tests.some(code => TESTS[code].name.toLowerCase().includes(term));
+    const matchStatus = !fStatus || e.status === fStatus;
+    const matchPriority = !fPriority || e.priority === fPriority;
+    return matchTerm && matchStatus && matchPriority;
+  });
+
+  tbody.innerHTML = rows.map(e => {
+    const testsStr = e.tests.map(c => TESTS[c]?.name || c).join(', ');
+    const statusTag = tagForStatus(e.status);
+    return `
+      <tr>
+        <td>${escapeHtml(e.patientName)}</td>
+        <td>${escapeHtml(e.patientId)}</td>
+        <td>${escapeHtml(e.sampleDate)}</td>
+        <td>${escapeHtml(testsStr)}</td>
+        <td>${statusTag}</td>
+        <td><span class="tag ${e.priority==='Urgente'?'bad':'ok'}">${e.priority}</span></td>
+        <td>
+          <button class="btn" data-act="edit" data-id="${e.id}">Editar</button>
+          <button class="btn warn" data-act="del" data-id="${e.id}">Eliminar</button>
+          <button class="btn" data-act="view" data-id="${e.id}">Ver</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function tagForStatus(st){
+  const map = {
+    'Completado': { cls:'ok', dot:'dot-ok' },
+    'En proceso': { cls:'warn', dot:'dot-warn' },
+    'Requiere revisión': { cls:'bad', dot:'dot-bad' },
+    'Pendiente': { cls:'', dot:'dot-pend' },
+  }[st] || { cls:'', dot:'dot-pend' };
+  return `<span class="tag ${map.cls}"><span class="status-dot ${map.dot}"></span>${st}</span>`;
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, m => (
+    {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]
+  ));
+}
+
+$('#search').addEventListener('input', renderTable);
+$('#filterStatus').addEventListener('change', renderTable);
+$('#filterPriority').addEventListener('change', renderTable);
+
+tbody.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if(!btn) return;
+  const id = btn.dataset.id;
+  const act = btn.dataset.act;
+  const idx = state.exams.findIndex(x => x.id === id);
+  if (idx < 0) return;
+
+  if (act === 'del') {
+    if (confirm('¿Eliminar este registro?')) {
+      state.exams.splice(idx,1);
+      saveState(); renderTable();
+    }
+  } else if (act === 'edit') {
+    const ex = state.exams[idx];
+    loadToForm(ex);
+  } else if (act === 'view') {
+    const ex = state.exams[idx];
+    const lines = [
+      `Paciente: ${ex.patientName} (${ex.patientId})`,
+      `Fecha: ${ex.sampleDate}`,
+      `Prioridad: ${ex.priority}`,
+      `Estado: ${ex.status}`,
+      `Pruebas: ${ex.tests.map(c => TESTS[c]?.name || c).join(', ')}`,
+      `Resultados:`,
+      ...Object.entries(ex.results || {}).map(([c,v]) => ` • ${TESTS[c]?.name || c}: ${v ?? '(sin valor)'}`),
+      `Notas: ${ex.notes || '-'}`,
+    ];
+    alert(lines.join('\n'));
+  }
+});
+
+function loadToForm(ex){
+  $('#patientName').value = ex.patientName;
+  $('#patientId').value = ex.patientId;
+  $('#sampleDate').value = ex.sampleDate;
+  $('#priority').value = ex.priority;
+  $('#status').value = ex.status;
+  $('#notes').value = ex.notes || '';
+  state.activeTests = new Set(ex.tests || []);
+  $$('.chip', testChips).forEach(c => {
+    c.classList.toggle('active', state.activeTests.has(c.dataset.code));
+  });
+  renderResultInputs();
+  Object.entries(ex.results || {}).forEach(([c,v]) => {
+    const input = document.getElementById('res_' + c);
+    if (input) input.value = v ?? '';
+  });
+  state.editingId = ex.id;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+// Exportar a PDF
+$('#exportBtn').addEventListener('click', () => {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  doc.setFontSize(16);
+  doc.text("Reporte de Exámenes de Sangre - LabCare", 14, 20);
+
+  let y = 30;
+  state.exams.forEach((ex, idx) => {
+    doc.setFontSize(12);
+    doc.text(`Paciente: ${ex.patientName} (${ex.patientId})`, 14, y);
+    y += 6;
+    doc.text(`Fecha: ${ex.sampleDate} | Prioridad: ${ex.priority} | Estado: ${ex.status}`, 14, y);
+    y += 6;
+    doc.text(`Pruebas: ${ex.tests.map(c => TESTS[c]?.name || c).join(', ')}`, 14, y);
+    y += 6;
+    doc.text(`Notas: ${ex.notes || '-'}`, 14, y);
+    y += 10;
+
+    // Salto de página si se excede
+    if (y > 270) {
+      doc.addPage();
+      y = 20;
+    }
+  });
+
+  doc.save("examenes_labcare.pdf");
+});
+
+
+// Búsqueda rápida
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){
+    e.preventDefault(); $('#search').focus();
+  }
+});
+
+// Inicial
+renderTable();

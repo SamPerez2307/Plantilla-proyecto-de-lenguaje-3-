@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LabCare • Gestión de Exámenes de Sangre</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="https://cdn-icons-png.flaticon.com/512/2966/2966486.png" 
+           alt="Logo Gestión Exámenes de Sangre" class="logo-img" />
+      <div>
+        <h1>LabCare • Gestión de Exámenes de Sangre</h1>
+        <p>Registra pacientes, pruebas, resultados y estados en un flujo simple y claro.</p>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Formulario -->
+    <section class="card" aria-label="Formulario de registro de examen">
+      <h2>Nuevo examen</h2>
+      <div class="row">
+        <div class="field">
+          <label for="patientName">Paciente</label>
+          <input id="patientName" type="text" placeholder="Nombre y apellido" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="patientId">ID / CI</label>
+          <input id="patientId" type="text" placeholder="Documento" autocomplete="off" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="sampleDate">Fecha de muestra</label>
+          <input id="sampleDate" type="date" />
+        </div>
+        <div class="field">
+          <label for="priority">Prioridad</label>
+          <select id="priority">
+            <option value="Normal">Normal</option>
+            <option value="Urgente">Urgente</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Pruebas seleccionadas</label>
+        <div class="chips" id="testChips">
+          <span class="chip" data-code="GLU">Glucosa</span>
+          <span class="chip" data-code="HGB">Hemoglobina</span>
+          <span class="chip" data-code="WBC">Leucocitos (WBC)</span>
+          <span class="chip" data-code="PLT">Plaquetas</span>
+          <span class="chip" data-code="CRP">Proteína C reactiva</span>
+          <span class="chip" data-code="ALT">ALT (TGO)</span>
+          <span class="chip" data-code="AST">AST (TGP)</span>
+          <span class="chip" data-code="HDL">Colesterol HDL</span>
+          <span class="chip" data-code="LDL">Colesterol LDL</span>
+        </div>
+        <p class="hint">Haz clic para activar/desactivar pruebas. Ingresa los resultados debajo.</p>
+      </div>
+
+      <div class="row" id="resultsArea"></div>
+
+      <div class="row">
+        <div class="field">
+          <label for="status">Estado</label>
+          <select id="status">
+            <option value="Pendiente">Pendiente</option>
+            <option value="En proceso">En proceso</option>
+            <option value="Completado">Completado</option>
+            <option value="Requiere revisión">Requiere revisión</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="notes">Notas</label>
+          <textarea id="notes" rows="2" placeholder="Observaciones del analista"></textarea>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn primary" id="saveBtn">Guardar examen</button>
+        <button class="btn ghost" id="clearFormBtn">Limpiar</button>
+        <button class="btn warn" id="resetAllBtn">Borrar todo</button>
+      </div>
+    </section>
+
+    <!-- Lista -->
+    <section class="card" aria-label="Listado y filtros">
+      <div class="grid-top">
+        <h2>Exámenes registrados</h2>
+        <div class="filters">
+          <input id="search" type="search" placeholder="Buscar por paciente, CI o prueba…" />
+          <select id="filterStatus">
+            <option value="">Estado: todos</option>
+            <option value="Pendiente">Pendiente</option>
+            <option value="En proceso">En proceso</option>
+            <option value="Completado">Completado</option>
+            <option value="Requiere revisión">Requiere revisión</option>
+          </select>
+          <select id="filterPriority">
+            <option value="">Prioridad: todas</option>
+            <option value="Normal">Normal</option>
+            <option value="Urgente">Urgente</option>
+          </select>
+          <button class="btn" id="exportBtn">Exportar PDF</button>
+        </div>
+      </div>
+
+      <table class="table" id="examTable" aria-label="Tabla de exámenes">
+        <thead>
+          <tr>
+            <th>Paciente</th>
+            <th>CI</th>
+            <th>Fecha</th>
+            <th>Pruebas</th>
+            <th>Estado</th>
+            <th>Prioridad</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    LabCare © 2025 — Gestion Preventiva de examenes de sangreee. Este sistema no reemplaza criterios clínicos.
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
